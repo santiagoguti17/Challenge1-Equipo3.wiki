@@ -115,71 +115,199 @@ El sistema sigue una arquitectura IoT de nodo único, con tres subsistemas princ
 
 ## 3. Desarrollo e Implementación del Prototipo
 
-La implementación física inició montando los sensores en una plataforma de prueba. Se calibró el MPU-6050 para obtener un ángulo de referencia: primero se niveló el dispositivo en una superficie plana (0° respecto vertical) y luego se inclinó a posiciones conocidas (por ejemplo 10°, 20°) para ajustar el cálculo trigonométrico de inclinación. El sensor de humedad FC-28 se calibró empíricamente sumergiéndolo parcialmente en distintos suelos con humedad conocida: seco (0% saturación) y completamente empapado (~100% saturación) obteniendo las lecturas analógicas correspondientes, de manera que en operación se traduzcan a un porcentaje estimado. El pluviómetro de balancín se verificó vertiendo volúmenes de agua conocidos (por ejemplo 1 mm de lluvia sobre su área de captación) y confirmando el número de pulsos generados, afinando el factor de conversión a mm/pulso según el fabricante.
+La implementación del prototipo se llevó a cabo sobre una maqueta física construida en una caja plástica tipo RIMAX, con dimensiones aproximadas de 50 cm de largo por 30 cm de ancho, simulando una pendiente de tierra. En esta superficie se dispusieron los sensores de acuerdo con su función:
 
-Se implementó el código fuente en C/C++ (Arduino framework para ESP32). El programa se estructuró en módulos: `SensorReader` (lectura y filtrado de sensores), `FusionLogic` (evaluación de umbrales y condiciones de alerta), `AlarmManager` (manejo de sirena/luces), y `DisplayManager`. Cada módulo fue documentado en el código y acompañado de diagramas de flujo (incluidos en anexos) para facilitar la comprensión del proceso. Por ejemplo, el diagrama de flujo principal muestra el ciclo continuo: Inicialización -> Lectura de sensores -> Actualización de indicadores -> Chequeo de reglas de alerta -> Activación/Desactivación de alarma -> Esperar siguiente ciclo, con rutas de manejo de errores (p.ej., si un sensor falla, se registra y el sistema sigue funcionando con los demás).
+-   El **sensor de lluvia MH-RD** se ubicó en la parte superior de la pendiente con la placa sensora expuesta y el módulo comparador protegido, de manera que pudiera detectar agua de forma directa.
 
-También se diseñó un protocolo de pruebas para validar que todas las partes vitales del ecosistema IoT funcionen correctamente de forma integrada: sensores respondiendo a estímulos, datos fusionándose y alarma sonando cuando corresponde. Este protocolo se describe en la siguiente sección.
+-   El **sensor de humedad HW-080** se enterró a pocos centímetros en la tierra de la maqueta, simulando la saturación hídrica del suelo en caso de lluvia intensa.
+
+-   El **sensor inercial MPU6050** se colocó en la parte alta de la pendiente, sin anclaje rígido, de forma que pudiera desplazarse en caso de que la tierra se deslizara, generando lecturas anómalas de inclinación y vibración.
+
+El cableado entre sensores y ESP32 se realizó mediante jumpers para mantener la protoboard separada físicamente de la maqueta, reduciendo el riesgo de cortocircuitos por humedad. El sistema fue alimentado exclusivamente mediante conexión USB a un PC (5 V, corriente estimada ~300 mA), sin incluir aún una etapa de batería autónoma.
+
+### **3.1. Calibración de sensores**
+
+La calibración de cada sensor se llevó a cabo de manera empírica, ajustando valores de referencia para la lógica de fusión:
+
+-   **Humedad HW-080:** Se estableció un rango de operación aproximado, con valores humMin = 3000 en aire seco y humMax = 1200 en suelo mojado, definidos a partir de pruebas sobre la tierra de la maqueta. Estos valores se normalizaron a un índice de saturación Sh, clasificando humedad baja (<0.6), media (≥0.6) y alta (≥0.8).
+
+-   **Lluvia MH-RD:** Se utilizó tanto la salida digital como la analógica. En modo digital, se configuró RAIN_ACTIVE_LOW = 1 y un retardo de confirmación RAIN_CONFIRM_MS = 1000 ms para evitar falsos positivos por gotas aisladas. En modo analógico, se interpretaron variaciones de voltaje como indicios de intensidad de lluvia.
+
+-   **Vibración/Inclinación MPU6050:** Se definieron umbrales en base a la literatura de monitoreo de deslizamientos【4】【6】. Los parámetros fueron rmsBase = 0.02 g, rmsSigma = 0.01 g y THR_V_PEAK = 0.20 g. Se consideró vibración fuerte cuando el pico superaba 0.20 g o el RMS excedía rmsBase + 6-σ, vibración moderada cuando el RMS ≥ rmsBase + 3-σ, y baja en los demás casos. No se aplicó filtrado digital adicional, lo que deja espacio a mejoras futuras.
+
+### **3.2. Frecuencias de muestreo y ventanas**
+
+El sistema adquirió datos con las siguientes frecuencias:
+
+-   **IMU y lluvia:** cada 1 segundo.
+
+-   **Humedad:** cada 1 minuto.
+
+-   **Cálculo de RMS (IMU):** ventanas de 1--2 s, lo que permitió detectar tanto vibraciones súbitas como movimientos progresivos.
+
+### **3.3. Software y lógica de fusión**
+
+El firmware se desarrolló en C/C++ bajo el framework Arduino para ESP32. La arquitectura del código se organizó en responsabilidades lógicas:
+
+-   SensorReader → lectura y normalización de señales.
+
+-   FusionLogic → cálculo de Score y niveles de alerta.
+
+-   AlarmManager → activación de buzzer y LED.
+
+-   DisplayManager → actualización de la pantalla LCD con valores en tiempo real.
+
+El ciclo principal del programa siguió la secuencia: **Inicialización → Lectura de sensores → Normalización → Cálculo de Score → Evaluación de umbrales → Activación/desactivación de alarma → Espera al siguiente ciclo**.
+
+Los niveles de alerta se calcularon con la ecuación:
+
+Score = 0.45 \cdot Sv + 0.35 \cdot Sh + 0.20 \cdot Sr
+
+donde Sv corresponde al índice de vibración, Sh al índice de humedad y Sr al índice de lluvia. Los estados se definieron como:
+
+-   **Normal:** Score < 0.4.
+
+-   **Preventivo (amarillo):** Score ≥ 0.4.
+
+-   **Crítico (rojo):** Score ≥ 0.7 o combinación de vibración fuerte + humedad media/alta.
+
+El ESP32 muestra los valores en pantalla LCD 16×2 (dirección I²C 0x27) y simultáneamente en el monitor serial para depuración. Ejemplo de salida en consola:
+
+```
+[HUM] adc=4095  H=0.0%
+
+[RAIN] raw=0 conf=0  [H] 0%  [VIB] RMS=0.145g Peak=1.23g  [Score]=0.45  [Nivel]=1
+
+[HUM] adc=4095  H=0.0%
+
+[RAIN] raw=0 conf=0  [H] 0%  [VIB] RMS=0.013g Peak=0.04g  [Score]=0.00  [Nivel]=0
+
+[HUM] adc=4095  H=0.0%
+
+[RAIN] raw=0 conf=0  [H] 0%  [VIB] RMS=0.013g Peak=0.02g  [Score]=0.00  [Nivel]=0
+
+[HUM] adc=4095  H=0.0%
+
+[RAIN] raw=0 conf=0  [H] 0%  [VIB] RMS=0.013g Peak=0.02g  [Score]=0.00  [Nivel]=0
+
+[HUM] adc=4095  H=0.0%
+
+[RAIN] raw=0 conf=0  [H] 0%  [VIB] RMS=0.013g Peak=0.02g  [Score]=0.00  [Nivel]=0
+
+[HUM] adc=4095  H=0.0%
+
+[RAIN] raw=0 conf=0  [H] 0%  [VIB] RMS=0.014g Peak=0.04g  [Score]=0.00  [Nivel]=0
+
+[HUM] adc=4095  H=0.0%
+
+```
+
+El sistema activa buzzer y LED en los niveles preventivo y crítico. No se definieron patrones diferenciados, de modo que la alarma sonora y luminosa se mantienen constantes durante la condición de alerta.
+
+### **3.4. Restricciones y limitaciones en software**
+
+En cumplimiento del enunciado del reto , la conectividad inalámbrica se encuentra explícitamente deshabilitada en el código (WiFi.mode(WIFI_OFF); btStop();). No se implementaron rutinas de tolerancia a fallos para pérdida de comunicación con la IMU o fallos de inicialización, lo que representa un área de mejora futura.
+
+### **3.5. Repositorio y anexos**
+
+El código fuente del prototipo se encuentra disponible en el repositorio público de GitHub:
+
+<https://github.com/santiagoguti17/Challenge1-Equipo3.git>
+
+En los anexos se incluirán fotografías del montaje físico, donde se evidencia la disposición de sensores en la maqueta y el conexionado a la protoboard.
+
+
 
 ---
 
 ## 4. Configuración Experimental, Resultados y Análisis
 
-### 4.1. Configuración Experimental de Pruebas
+### **4.1. Configuración Experimental de Pruebas**
 
-Dado que recrear un deslizamiento real en el laboratorio es complejo, se preparó un entorno controlado para simular las condiciones extremas y probar la respuesta del sistema. La configuración experimental consistió en:
+La validación del prototipo se llevó a cabo en condiciones de laboratorio, empleando una maqueta de tierra contenida en una caja plástica tipo RIMAX. Dado que recrear un deslizamiento real en campo era inviable, se optó por simular las condiciones críticas de forma controlada:
 
-1.  **Simulación de Inclinación:** Montar el prototipo sobre un soporte inclinable para variar manualmente el ángulo del “talud”. Se utilizó una tabla articulada cuyo ángulo se puede ajustar con precisión (0–45°) representando diferentes pendientes de terreno.
-2.  **Simulación de Vibraciones:** Se colocó un pequeño motor vibrador (tipo excéntrico) acoplado a la estructura cerca del sensor, que al activarse genera vibraciones de distintas intensidades. Alternativamente, se golpeó levemente la base o se dejó caer un peso pequeño para imitar el temblor de un movimiento de tierra.
-3.  **Simulación de Humedad:** El sensor de humedad de suelo se clavó en una maceta con tierra. Se prepararon dos macetas: una con tierra seca y otra saturada de agua. Durante las pruebas, se trasladó el sensor de una a otra para simular un aumento repentino de humedad (por lluvias fuertes).
-4.  **Simulación de Lluvia:** Sobre el pluviómetro se vertió agua desde una regadera para simular lluvia. Se controló la intensidad (goteo lento vs. chorro rápido) y la duración (segundos a minutos). Se midió en paralelo la cantidad vertida para comparar con la lectura del sistema en mm.
-5.  **Evaluación de Alarmas:** La alarma sonora se probó inicialmente en laboratorio con protección auditiva, asegurando que el buzzer emite ~90 dB a 1 metro. La baliza LED se probó en condiciones nocturnas para verificar su visibilidad a distancia.
-6.  **Registro de Datos:** El ESP32 se conectó vía puerto serial a un PC para imprimir en el monitor serial todos los eventos relevantes (valores medidos, detecciones de umbral superado, activación de alarma).
+1.  **Simulación de inclinación y vibración:** La maqueta con tierra se inclinó y se agitó manualmente, de modo que el sensor MPU6050 quedara expuesto a movimientos bruscos y pudiera registrar cambios en aceleración e inclinación, simulando el inicio de un deslizamiento.
 
-El protocolo de prueba incluyó escenarios de prueba diseñados para cubrir casos normales y casos de alerta:
+2.  **Simulación de lluvia:** Se utilizó una botella plástica con pequeños orificios en su base, permitiendo verter agua de manera controlada sobre el sensor MH-RD. Esta configuración generó un flujo que imitaba diferentes intensidades de lluvia (desde goteo constante hasta chorro más fuerte).
 
--   **Escenario Normal:** Condiciones tranquilas – tabla nivelada (~0°), sin vibraciones, sensor de humedad en suelo seco, sin lluvia. Esperado: ninguna alarma, lecturas estables dentro de rangos seguros.
--   **Escenario Umbral Simple:** Probar cada variable aisladamente en nivel de alerta mientras las otras se mantienen normales, para confirmar que no se activa la alarma con menos de 3 señales peligrosas.
--   **Escenario Alerta Múltiple:** Simular un caso de deslizamiento inminente combinando factores. Por ejemplo: se inició lluvia intensa, se fue humedeciendo la tierra hasta saturación, luego se inclinó la tabla gradualmente unos 10° y finalmente se generó una vibración fuerte. Resultado esperado: el sistema debe activar la alarma en el momento en que la tercera variable entra en estado crítico.
--   **Escenario Post-Alerta:** Verificar que al cesar las condiciones de riesgo, el sistema pueda restablecerse.
+3.  **Simulación de humedad del suelo:** El sensor HW-080 se mantuvo enterrado en la tierra de la maqueta. La simulación de suelo seco consistió en mantener la tierra sin riego previo, y la condición de saturación se logró al humedecer completamente el recipiente, sin necesidad de trasladar el sensor a otra muestra.
 
-### 4.2. Resultados Obtenidos y Análisis
+4.  **Evaluación de alarmas:** El buzzer y el LED se verificaron en los distintos escenarios. Aunque no se realizó una medición instrumental de nivel sonoro ni tiempo de respuesta, se constató subjetivamente que la activación era inmediata (<1 s desde el cambio de condiciones).
 
-Los resultados de las pruebas fueron satisfactorios en cuanto al cumplimiento de los requisitos mínimos:
+5.  **Registro de datos:** El ESP32 envió al monitor serial los valores procesados de humedad, lluvia e inclinación, junto con el estado de alerta calculado. Esto permitió verificar que la lógica de fusión funcionaba según los umbrales programados.
 
--   **Escenario Normal:** El sistema permaneció estable sin falsas alarmas. El display mostraba valores nominales y la alarma permaneció apagada.
--   **Escenario Umbral Simple:** El sistema no activó la alarma con ningún sensor individual en estado crítico. Esto corrobora la eficacia de la lógica de fusión: previno alertas prematuras por una sola condición adversa.
--   **Escenario Alerta Múltiple:** El sistema logró detectar correctamente la situación de peligro combinado. La sirena alcanzó plena potencia en menos de 1 segundo y la luz comenzó a parpadear, verificándose una respuesta prácticamente en tiempo real.
--   **Post-Alerta:** Tras la desactivación manual de la alarma, el sistema continuó funcionando normalmente. Si las condiciones peligrosas persistían, el sistema volvía a entrar en alerta automáticamente.
+El protocolo de pruebas se diseñó para cubrir distintos escenarios:
 
-**Autoevaluación del Protocolo de Pruebas:** Las pruebas realizadas cubrieron los casos más importantes y mostraron que el prototipo cumple con los requerimientos mínimos establecidos. No obstante, se identificaron algunas limitaciones y oportunidades de mejora:
+-   **Escenario Normal:** tierra seca, sin lluvia y maqueta estable. Se esperaba estado "Normal" sin activación de alarmas.
 
--   La ausencia de pruebas en un entorno real deja espacio a incertidumbres.
--   El protocolo no incluyó variaciones lentas de inclinación (*creep*).
--   La histeresis de alarma fue ajustada manualmente. Una mejora sería que el sistema automáticamente baje la alarma cuando las condiciones mejoren.
--   Desde el punto de vista de consumo energético, las pruebas fueron de corta duración.
--   La calibración de umbrales fue basada en literatura y aproximaciones. En una aplicación real, estos umbrales deben refinarse con datos históricos locales.
+-   **Escenario Umbral Simple:** activar una sola variable (ej. lluvia sin vibración ni humedad, o vibración aislada). Se esperaba que el sistema mantuviera estado "Normal" o "Preventivo" sin entrar en alarma crítica.
 
-En general, el prototipo se comportó de forma consistente con las expectativas en el entorno de prueba, demostrando la viabilidad de la propuesta de diseño.
+-   **Escenario Alerta Múltiple:** simular lluvia fuerte con la botella, humedecer la tierra y agitar la maqueta para inducir vibraciones. Se esperaba que, al combinarse las tres señales críticas, el sistema entrara en nivel "Crítico" y activara las alarmas.
+
+-   **Escenario Post-Alerta:** dejar de aplicar estímulos, observar el retorno del sistema a condiciones normales y verificar que las alarmas se apagaran al desaparecer los factores de riesgo.
+
+### **4.2. Resultados Obtenidos y Análisis**
+
+Los resultados cualitativos confirmaron que el prototipo cumple con los requisitos definidos en el enunciado :
+
+-   **Escenario Normal:** El sistema permaneció estable, mostrando valores nominales en la pantalla LCD y sin activar buzzer ni LED, lo que evidenció ausencia de falsas alarmas.
+
+-   **Escenario Umbral Simple:** Ante lluvia aislada, humedad elevada o vibración puntual, el sistema no activó la alarma crítica, validando la lógica de fusión que evita disparos por una sola variable. En algunos casos, se observó la notificación temprana en el LCD (nivel preventivo).
+
+-   **Escenario Alerta Múltiple:** Cuando coincidieron lluvia intensa, humedad alta y vibración, el prototipo pasó a estado crítico y activó buzzer y LED de forma inmediata, confirmando la efectividad del algoritmo de Score implementado.
+
+-   **Escenario Post-Alerta:** Al cesar las condiciones adversas, el sistema retornó a estado normal sin presentar bloqueos, manteniendo la operatividad para nuevas pruebas.
+
+**Autoevaluación del protocolo de pruebas:**
+
+-   Las pruebas se realizaron únicamente en laboratorio sobre maqueta, lo que limita la validez de los resultados frente a un escenario real en campo.
+
+-   La calibración de umbrales fue empírica y aproximada, sin respaldo en series históricas de datos locales.
+
+-   La validación no contempló variaciones graduales de inclinación (*creep*), que son frecuentes en taludes reales【4】.
+
+-   El sistema no implementa aún rutinas de tolerancia a fallos (ej. pérdida de comunicación con la IMU), lo que representa un área de mejora futura.
+
+-   La autonomía energética no se evaluó, dado que el prototipo dependió exclusivamente de alimentación por USB.
+
+En conclusión, aunque limitado al entorno de maqueta, el prototipo demostró ser consistente con el diseño planteado. Detectó de manera confiable las condiciones de riesgo cuando múltiples factores coincidieron, redujo falsas alarmas por señales aisladas y generó una respuesta local inmediata mediante buzzer y LED. Estos resultados, coherentes con lo reportado en otros trabajos de IoT para sistemas de alerta temprana【6】【7】【8】, evidencian la viabilidad técnica de la propuesta y sientan bases para futuras pruebas en campo.
 
 ---
 
 ## 5. Conclusiones, Retos y Trabajo Futuro
 
-Se diseñó, implementó y validó un sistema IoT prototipo para alerta temprana de deslizamientos en taludes, cumpliendo con todos los requisitos planteados en el reto. El sistema es capaz de monitorear en tiempo real la inclinación de un talud, la intensidad de lluvia, la vibración del terreno y la humedad del suelo, combinando dichas mediciones mediante lógica de fusión para generar alarmas confiables solo cuando al menos tres factores indican peligro. La notificación *in situ* se realiza con éxito mediante sirena y luz estroboscópica, sin depender de comunicaciones externas.
+El proyecto permitió diseñar, implementar y validar un prototipo IoT para **alerta temprana de deslizamientos en taludes**, cumpliendo con los requisitos establecidos en el reto . El sistema integra tres variables clave de riesgo ---**humedad del suelo, lluvia y vibración/inclinación**--- medidas en tiempo real y procesadas mediante una lógica de fusión basada en umbrales. Esta estrategia evitó falsas alarmas por factores aislados y permitió activar notificaciones *in situ* de manera confiable, mediante un buzzer acústico y un LED intermitente, sin depender de redes externas.
 
-Entre las contribuciones destacadas del proyecto están: (1) la integración de múltiples sensores de bajo costo, (2) la aplicación de conceptos IoT orientados a la gestión de riesgo natural, y (3) un diseño modular y escalable que sienta bases para desarrollos más avanzados.
+Entre los aportes más relevantes se destacan:
 
-**Retos y Trabajo Futuro:**
+1.  La **integración de sensores económicos y de fácil acceso**, que facilita la replicabilidad del prototipo en contextos de bajos recursos.
 
--   **Robustez en entornos reales:** Pruebas y ajustes en condiciones reales de campo.
--   **Mantenimiento y calibración periódica:** Considerar el uso de sensores industriales más robustos a futuro.
--   **Ampliación de cobertura y comunicación:** Implementar múltiples nodos IoT con comunicación LoRa/Wi-Fi para formar una red y enviar datos a una estación central.
--   **Algoritmos avanzados de detección:** Implementar lógica difusa o algoritmos de aprendizaje automático para una evaluación de riesgo más refinada.
--   **Comparación con estándares geotécnicos:** Integrar el enfoque IoT de superficie con sistemas profesionales de monitoreo profundo.
--   **Consideraciones sociales:** Coordinar con entes de gestión del riesgo locales para la adopción e integración del sistema en los planes de emergencia.
+2.  La **aplicación de conceptos de IoT** al monitoreo de amenazas naturales, mostrando cómo un microcontrolador de bajo costo (ESP32) puede ejecutar tareas de adquisición, procesamiento y alerta en tiempo real.
 
-En conclusión, el proyecto logró desarrollar un prototipo técnicamente sólido. Como trabajo futuro inmediato se buscará implementar el prototipo en un talud real de la región Sabana Centro.
+3.  Un **diseño modular y escalable**, que, aunque se validó en maqueta, sienta bases para futuras implementaciones en escenarios reales.
+
+Los resultados obtenidos en laboratorio evidencian que el sistema es viable y que su lógica responde adecuadamente a la coincidencia de múltiples factores de riesgo. Este hallazgo coincide con lo reportado en la literatura reciente, donde soluciones IoT han mostrado ser herramientas prometedoras para la gestión del riesgo de deslizamientos【6】【7】【8】.
+
+
+### **Retos y Trabajo Futuro**
+
+-   **Validación en campo real:** Es prioritario someter el prototipo a pruebas prolongadas en taludes naturales de la región Sabana Centro, para evaluar su comportamiento frente a condiciones ambientales reales (lluvias prolongadas, suelos heterogéneos, variaciones graduales de inclinación).
+
+-   **Calibración y robustez de sensores:** Sustituir los módulos de bajo costo (HW-080, MH-RD) por versiones industriales resistentes a la corrosión y con calibraciones certificadas, garantizando fiabilidad a largo plazo【4】.
+
+-   **Autonomía energética:** Incorporar baterías recargables y paneles solares para asegurar funcionamiento continuo en zonas sin acceso a la red eléctrica.
+
+-   **Comunicación distribuida:** Ampliar la solución hacia una red de nodos IoT con comunicación LoRa o ZigBee, capaz de transmitir datos a un centro de monitoreo municipal, complementando la alerta local.
+
+-   **Algoritmos avanzados:** Implementar técnicas de lógica difusa o aprendizaje automático para refinar la evaluación de riesgo, superando las limitaciones de los umbrales estáticos.
+
+-   **Integración con estándares geotécnicos:** Complementar el monitoreo superficial con instrumentos profesionales (inclinómetros, piezómetros) para comparación y validación【10】.
+
+-   **Enfoque social y comunitario:** Coordinar la adopción del sistema con entidades de gestión del riesgo y comunidades locales, fortaleciendo la apropiación social de la tecnología y su integración en planes de emergencia.
+
+
+
+**En conclusión**, el prototipo constituye una primera aproximación académica sólida al problema de la detección temprana de deslizamientos en la región. Aunque limitado a pruebas de laboratorio, demuestra el potencial de las tecnologías IoT para contribuir a la prevención de desastres naturales. Como siguiente paso, se propone implementar el sistema en un talud real de Sabana Centro, con miras a consolidar su confiabilidad y transformarlo en una herramienta útil para la gestión del riesgo en comunidades vulnerables.
 
 ---
 
