@@ -1,119 +1,82 @@
-# Sistema IoT de Alerta Temprana de Deslizamientos en Taludes (Challenge #1)
+# Sistema IoT de Alerta Temprana de Deslizamientos (Challenge #1)
 
 ## Resumen
 
-En este documento se presenta el diseño e implementación de un prototipo funcional de sistema Internet de las Cosas (IoT) para la detección temprana de inestabilidad en taludes y generación de alertas *in situ* de deslizamientos de tierra. El sistema propuesto mide en tiempo real cuatro variables críticas: inclinación del talud, intensidad de lluvia, vibración sísmica local y humedad del suelo, combinando al menos tres de estas señales (lógica de fusión) para determinar condiciones de riesgo.
+En este documento se presenta el diseño e implementación de un prototipo funcional de un sistema de Internet de las Cosas (IoT) para la detección temprana de inestabilidad en taludes y la generación de alertas in situ frente a deslizamientos de tierra. El sistema propuesto mide en tiempo real tres variables críticas asociadas al riesgo de deslizamiento: inclinación y vibración del terreno (sensor giroscopio/acelerómetro MPU6050), intensidad de lluvia (sensor MH-RD) y humedad del suelo (sensor resistivo HW080). Mediante una lógica de fusión, el sistema combina estas señales para reducir falsas alarmas y determinar condiciones de riesgo de manera confiable.
 
-El prototipo se basa en un microcontrolador de bajo costo (ESP32) conectado a sensores ambientales y geotécnicos, junto con alarmas físicas locales (sirena y luz) para notificación inmediata a las autoridades y comunidades cercanas sin necesidad de comunicaciones externas. Se describen las etapas de diseño (identificación de requerimientos, selección de componentes, arquitectura hardware/software), la implementación del sistema y los resultados experimentales de las pruebas de validación. Finalmente, se discuten los desafíos encontrados, recomendaciones de mejora futura y se listan las referencias consultadas bajo normas IEEE.
+El prototipo utiliza un microcontrolador ESP32 como unidad de procesamiento, encargado de la adquisición de datos, la evaluación de umbrales y la activación de los actuadores de alerta. La notificación temprana se realiza localmente mediante un buzzer acústico y un LED indicador, garantizando una respuesta inmediata sin necesidad de redes de comunicación externas.
+
+El documento describe las etapas de diseño (identificación de requerimientos, selección de sensores y actuadores, arquitectura hardware/software), la implementación del sistema y los resultados experimentales obtenidos en pruebas de validación. Finalmente, se discuten los principales desafíos encontrados, posibles mejoras futuras y se listan las referencias consultadas en formato IEEE.
 
 ---
 
 ## 1. Introducción: Contexto, Motivación y Justificación
 
-En mayo de 2025, lluvias torrenciales causaron múltiples deslizamientos de tierra en la región Sabana Centro (Cundinamarca, Colombia), afectando gravemente municipios como Tabio y Cajicá. Estos eventos ocasionaron el cierre de vías (sector La Alquería) y daños a decenas de viviendas, dejando más de 2.200 familias damnificadas y activando alertas rojas en 19 municipios. Informes periodísticos reportaron decenas de familias afectadas y declaratorias de calamidad pública en la zona. La tragedia evidenció que la detección temprana de deslizamientos es fundamental para minimizar daños y proteger vidas humanas, especialmente en comunidades asentadas cerca de laderas inestables.
+En mayo de 2025, lluvias torrenciales provocaron múltiples deslizamientos de tierra en la región de Sabana Centro (Cundinamarca, Colombia), con especial afectación en los municipios de Tabio y Cajicá. Estos eventos ocasionaron el cierre de vías —como el sector de La Alquería—, daños en decenas de viviendas y más de 2.200 familias damnificadas, lo que llevó a declarar la calamidad pública en 19 municipios ￼. Esta situación evidenció la necesidad urgente de contar con sistemas de alerta temprana (SAT) que permitan detectar condiciones de inestabilidad antes del colapso y, de este modo, proteger la vida humana y reducir pérdidas materiales en comunidades asentadas en zonas de riesgo.
 
-La inestabilidad de taludes suele gestarse por la combinación de factores como precipitaciones intensas y prolongadas, saturación hídrica del suelo, vibraciones sísmicas (naturales o antropogénicas) y cambios en la inclinación o deformación del terreno. El monitoreo de taludes consiste en vigilar continuamente estas zonas inclinadas para identificar movimientos sutiles que puedan preceder un colapso. Según Sisgeo [4], este monitoreo involucra medir diferentes variables físicas (desplazamientos, presión de agua, precipitaciones, vibraciones, temperatura, etc.) con el fin de detectar señales tempranas de inestabilidad e implementar sistemas de alerta temprana. En términos simples, un talud es una superficie de terreno inclinada respecto a la horizontal (natural o artificial) que puede ser temporal o permanente. Cuando un talud pierde su estabilidad, puede desencadenar un deslizamiento de tierra con consecuencias catastróficas.
+La inestabilidad de taludes se origina comúnmente por la interacción de factores como precipitaciones intensas y prolongadas, saturación hídrica del suelo, vibraciones sísmicas de origen natural o antropogénico, y variaciones en la inclinación del terreno. El monitoreo continuo de estas variables es esencial para identificar señales tempranas de deslizamiento. Tal como señala Sisgeo [4], este proceso implica medir parámetros como desplazamientos, presión de agua, lluvia, vibraciones y temperatura, con el fin de implementar medidas preventivas a tiempo. Un talud, definido como una superficie inclinada respecto a la horizontal, puede ser natural o artificial y, al perder estabilidad, desencadenar un deslizamiento con consecuencias potencialmente catastróficas.
 
-La situación descrita exige innovación técnica para la prevención y gestión de riesgos. Los sistemas de alerta temprana (SAT) de deslizamientos pueden mitigar significativamente los daños al advertir con antelación a las comunidades y autoridades. En particular, las tecnologías IoT ofrecen la capacidad de recopilar datos ambientales en tiempo real desde sitios remotos y generar alertas eficaces. Diversos autores han aplicado IoT en sistemas de alerta de deslizamientos, desarrollando arquitecturas basadas en redes de sensores inalámbricos y múltiples niveles (dispositivos, red y nube). Por ejemplo, Córdova et al. (2024) implementaron una red mallada de sensores (pluviómetros, acelerómetros, humedad) con microcontroladores ESP32 y comunicación ZigBee para monitorizar taludes en Tacna (Perú). En su solución, los datos de campo se transmitían a un nodo central y a la nube, activando de forma remota una alarma sonora cuando las condiciones excedían umbrales de riesgo. Esto demuestra el potencial del IoT para sistemas de alerta temprana distribuidos, aunque en entornos rurales la conectividad a Internet puede ser limitada.
+En este contexto, la aplicación de tecnologías de Internet de las Cosas (IoT) representa una alternativa innovadora para el monitoreo ambiental en tiempo real. Diversos autores han implementado prototipos basados en microcontroladores y sensores que recopilan variables críticas y generan alertas inmediatas. Por ejemplo, Córdova et al. (2024) desarrollaron una red de sensores con ESP32, pluviómetros, acelerómetros y módulos ZigBee para detectar condiciones de riesgo en Tacna (Perú), transmitiendo datos a un nodo central y activando alarmas sonoras remotas cuando los valores superaban umbrales críticos. Estos estudios demuestran el potencial del IoT en sistemas distribuidos de alerta temprana, aunque también revelan limitaciones en zonas rurales debido a la escasa conectividad a Internet.
 
-**Motivación:** Inspirados por estos avances, el presente trabajo busca desarrollar un prototipo académico de SAT para deslizamientos enfocado en la realidad local de Sabana Centro-Cundinamarca. Se pretende ofrecer una solución técnica, de bajo costo y autónoma que pueda desplegarse en zonas propensas a deslizamientos, donde frecuentemente no hay cobertura de red celular ni tiempo para comunicaciones externas durante una emergencia. La justificación del proyecto radica en proporcionar una herramienta temprana de detección que integre múltiples indicadores (lluvia, suelo, vibración) para reducir falsas alarmas y emitir alertas inmediatas *in situ* (ej. sirenas comunitarias), permitiendo a las autoridades y habitantes evacuar o tomar medidas preventivas con antelación. Este enfoque sin dependencia de infraestructura de comunicaciones responde a las restricciones planteadas (alerta local eficaz sin uso de redes) y prioriza la robustez y rapidez de la notificación.
+**Motivación y justificación**: Inspirados por estos avances, el presente trabajo propone el desarrollo de un prototipo académico de SAT para deslizamientos, adaptado a las necesidades de la región de Sabana Centro. La solución se centra en el uso de sensores de bajo costo y fácil disponibilidad: un sensor de lluvia (MH-RD), un giroscopio/acelerómetro MPU6050 para inclinación y vibración, y un sensor resistivo HW-080 para humedad de suelo, todos gestionados por un microcontrolador ESP32. La detección de condiciones críticas activa un buzzer acústico y un LED de alerta, notificando localmente a la comunidad sin depender de infraestructura de comunicaciones externas. Este enfoque cumple con las restricciones del reto —autonomía, bajo costo y notificación in situ—, buscando reducir falsas alarmas mediante la lógica de fusión de señales y garantizar una respuesta rápida y confiable ante emergencias.
 
-**Estructura del documento:** En la siguiente sección se presenta la Solución Propuesta, describiendo los requerimientos y restricciones de diseño identificados, así como la arquitectura del sistema IoT planteado, incluyendo sus componentes de hardware y software, criterios de diseño, esquemas y lógica de funcionamiento. Posteriormente, en Configuración Experimental, Resultados y Análisis, se detalla el procedimiento de pruebas realizado sobre el prototipo, los resultados obtenidos al simular condiciones de deslizamiento y una autoevaluación crítica del desempeño del sistema frente a los requisitos. Finalmente, se exponen las Conclusiones, los retos encontrados durante el desarrollo, propuestas de trabajo futuro para mejorar o ampliar la solución, y se listan las Referencias bibliográficas utilizadas.
+**Estructura del documento**: La siguiente sección presenta la Solución Propuesta, detallando requerimientos y restricciones de diseño, así como la arquitectura hardware y software implementada. Posteriormente, se describen la Configuración Experimental, los Resultados y el Análisis, incluyendo la autoevaluación del protocolo de pruebas. Finalmente, se exponen las Conclusiones, retos, propuestas de trabajo futuro y las referencias bibliográficas utilizadas.
 
 ---
 
-## 2. Solución Propuesta
+## **2. Solución Propuesta**
 
-### 2.1. Requerimientos y Restricciones de Diseño
+### **2.1. Requerimientos y Restricciones de Diseño**
 
-A partir del enunciado del reto, se definieron los siguientes **requerimientos funcionales** para el sistema IoT de monitoreo de taludes:
+A partir del enunciado del reto ￼, se definieron los siguientes requerimientos funcionales para el sistema IoT de monitoreo de taludes:
+	1.	Medición en tiempo real de al menos tres variables ambientales y del terreno: (1) vibración/inclinación del terreno, (2) intensidad y duración de la lluvia y (3) humedad del suelo. Estas mediciones deben ser continuas y fiables, cubriendo tanto condiciones meteorológicas como geotécnicas.
+	2.	Fusión de señales independientes: La lógica de decisión no se basa en un único sensor, sino en la combinación ponderada de las tres señales. Se busca reducir falsas alarmas y establecer niveles de alerta diferenciados (normal, preventivo y crítico).
+	3.	Alerta temprana in situ: En caso de superar condiciones críticas, el sistema debe emitir una alarma local inmediata. Esta notificación se realiza mediante un buzzer de alta intensidad y un LED rojo intermitente, de modo que la comunidad pueda reaccionar sin necesidad de red de comunicaciones externas.
+	4.	Plataforma embebida de bajo costo: El sistema utiliza un microcontrolador ESP32 como unidad de control. Se descarta explícitamente el uso de computadores de propósito general como Raspberry Pi, cumpliendo con la restricción de bajo consumo y costo. El módulo ESP32, aunque posee conectividad WiFi/Bluetooth, permanece deshabilitado para ajustarse a la restricción de “no uso de redes externas”.
+	5.	Visualización de variables en tiempo real: Además de las alarmas, el sistema cuenta con una pantalla LCD/OLED conectada vía I²C, que muestra continuamente los valores de humedad, lluvia e inclinación/vibración, ofreciendo transparencia en la supervisión local.
 
-1.  **Medición en tiempo real** de al menos cuatro variables ambientales y del terreno asociadas a deslizamientos: (1) Inclinación del talud, (2) Intensidad y duración de la lluvia, (3) Vibración sísmica local y (4) Humedad del suelo. Estas mediciones deben ser continuas y fiables, cubriendo tanto condiciones meteorológicas (lluvia) como geotécnicas (movimientos y saturación del suelo).
-2.  **Fusión de señales independientes:** El sistema debe combinar al menos tres de las cuatro variables anteriores mediante una lógica de decisión (*sensor fusion*) para generar una alerta válida. Es decir, la alarma de deslizamiento no debe dispararse por una sola medición anómala, sino por la concurrencia de múltiples indicadores de inestabilidad, reduciendo así falsas alarmas.
-3.  **Alerta temprana “in situ”:** En caso de detección de condiciones de riesgo, el sistema debe emitir una alarma local inmediata. Esta notificación *in situ* incluye una alarma física audible (p. ej. sirena o buzzer de alto volumen) y señalización visual (p. ej. baliza luminosa o pantalla) para advertir a pobladores y autoridades locales cercanas. No se permite el uso de ninguna red de comunicaciones externa (no WiFi/celular, no Internet) para la alerta; por lo tanto, la solución debe ser autónoma y capaz de comunicar el peligro localmente sin depender de infraestructura de telecomunicaciones.
-4.  **Plataforma embebida de bajo costo:** Se debe emplear un microcontrolador como unidad de control del sistema (por ejemplo, ESP32), pero no un computador de propósito general como Raspberry Pi. Esto responde tanto a restricciones de costo/consumo como a la necesidad de funcionamiento continuo en campo. El microcontrolador recogerá datos de los sensores, ejecutará la lógica de fusión y activará las alarmas según corresponda.
-5.  **Visualización de variables en tiempo real:** Además de la alarma, el sistema debe permitir visualizar localmente los valores de las variables monitoreadas en tiempo real. Esto implica integrar algún medio de visualización *offline*, como una pequeña pantalla LCD/OLED o indicadores LED, para que personal técnico o comunitario pueda consultar el estado del talud directamente en el dispositivo.
+Adicionalmente, se identificaron restricciones técnicas y de entorno clave:
+	•	Energía y autonomía: El prototipo actual funciona conectado por USB a una fuente de laboratorio, pero se plantea a futuro el uso de baterías recargables con cargador TP4056 y elevador DC-DC MT3608, para operación autónoma en campo.
+	•	Entorno físico: Los sensores estarán expuestos a condiciones adversas (lluvia, lodo, golpes por deslizamiento). Se considera el montaje del sensor de lluvia (MH-RD) en la parte superior de la maqueta, el sensor de humedad HW-080 enterrado en la tierra, y el MPU6050 en la parte alta de la pendiente para detectar vibraciones y movimientos.
+	•	Escalabilidad: Aunque el prototipo es mononodo, la arquitectura podría escalar a múltiples nodos en un talud real, integrando tecnologías LoRa o ZigBee para comunicación distribuida en futuras versiones (actualmente deshabilitadas por restricción).
+	•	Factores económicos: Se eligieron componentes de bajo costo ampliamente disponibles:
+	•	Sensor de lluvia MH-RD: ~3 USD
+	•	Sensor de humedad HW-080: ~2 USD
+	•	Giroscopio/acelerómetro MPU6050: ~5 USD
+	•	ESP32 (devkit): ~7 USD
+	•	Buzzer + LED + pantalla LCD: ~6 USD
+En total, el costo estimado del prototipo no supera los 23 USD (~90.000 COP), lo que lo hace económicamente viable para implementaciones en comunidades rurales.
+	•	Seguridad y salud: El buzzer se calibró para emitir un sonido perceptible pero seguro para la audición. La instalación eléctrica se aisló adecuadamente, evitando riesgos en ambientes húmedos. El diseño cumple con el objetivo de ser seguro para usuarios y operadores.
 
-Adicionalmente, se identificaron **restricciones técnicas y de entorno** clave:
+En síntesis, el sistema cumple con las restricciones planteadas: bajo costo, robustez técnica, autonomía potencial y alerta inmediata in situ. La lógica de fusión asegura confiabilidad al evitar falsas alarmas y priorizar alertas oportunas.
 
--   **Energía y autonomía:** El dispositivo puede ubicarse en zonas remotas sin acceso a la red eléctrica, por lo que debe contemplar alimentación por batería (preferiblemente recargable, con apoyo de panel solar) para operar de forma autónoma. Se seleccionaron baterías de ion-litio de 3.7 V con circuito de carga (TP4056) y elevador DC-DC a 5 V (MT3608) para alimentar sensores y actuadores, buscando varios días de autonomía. El consumo global del sistema debe ser optimizado (modo de baja potencia entre mediciones, etc.).
--   **Entorno físico:** El dispositivo estará expuesto a condiciones climáticas adversas (lluvia intensa, viento, posibles golpes por derrumbes). Por tanto, requiere protección mediante un encapsulado resistente al agua (grado IP66 o superior) y montaje seguro en el terreno (p. ej., anclado en la ladera). Los sensores de suelo deben ser resistentes a la corrosión y aptos para enterrarse o quedar expuestos al lodo.
--   **Escalabilidad:** Si bien el prototipo es de una sola unidad, se considera la posibilidad de desplegar múltiples nodos sensores en diferentes puntos del talud para cubrir un área mayor. La arquitectura debería ser escalable, permitiendo eventualmente incorporar más sensores o nodos y algún tipo de comunicación entre ellos (e.g. radio LoRa o malla ZigBee) en futuros desarrollos. En esta fase, no obstante, se cumple la restricción de no usar redes, limitándose a un nodo autónomo.
--   **Factores económicos:** Se privilegió el uso de componentes de bajo costo y ampliamente disponibles (sensores *off-the-shelf*, microcontroladores económicos) para facilitar la reproducibilidad del prototipo. El diseño minimiza la cantidad de componentes complejos (por ejemplo, evitando sensores geotécnicos profesionales muy costosos) e implementa alternativas caseras donde es viable (p. ej., pluviómetro impreso en 3D si fuese necesario). Un sistema IoT asequible permite implementaciones a mayor escala en comunidades rurales con presupuestos limitados.
--   **Seguridad y salud:** El funcionamiento del sistema no debe suponer riesgo para usuarios; la sirena debe ser lo suficientemente audible pero segura, la instalación eléctrica correctamente aislada para evitar cortos en terreno mojado, etc. Además, la alerta temprana contribuye directamente a la seguridad pública y bienestar al dar tiempo de evacuación.
+⸻
 
-En resumen, la solución debe ser técnicamente robusta, energéticamente autónoma, ambientalmente resistente, económicamente viable y cumplir el objetivo central: detectar condiciones precursoras de deslizamientos combinando varios parámetros, para lanzar una alerta local confiable y oportuna.
+### **2.2. Arquitectura del Sistema IoT Propuesto**
 
-### 2.2. Arquitectura del Sistema IoT Propuesto
+El sistema sigue una arquitectura IoT de nodo único, con tres subsistemas principales: percepción, procesamiento y actuación.
 
-El sistema diseñado sigue una arquitectura típica de IoT mononodo, adaptada a las restricciones de no conectividad externa. En la Figura 1 se ilustra un diagrama de bloques general del prototipo (hardware y software), dividido en tres subsistemas principales:
+Subsistema de Percepción (Sensado):
+	•	Sensor de lluvia MH-RD: Detecta presencia de agua en superficie. Genera una señal digital baja cuando hay lluvia confirmada.
+	•	Sensor de humedad HW-080: Mide la saturación hídrica del suelo a partir de la conductividad eléctrica. Se calibró con un rango de referencia (humMin = 3000 aire seco; humMax = 1200 tierra mojada), normalizando valores para definir niveles bajo, medio y alto.
+	•	Sensor de vibración/inclinación MPU6050: IMU de 6 ejes (acelerómetro + giroscopio). Detecta cambios de inclinación de la pendiente y vibraciones en el terreno. Se establecieron umbrales basados en RMS y picos de aceleración.
 
-#### **Subsistema de Percepción (Sensado):**
-Conjunto de sensores encargados de medir las variables físicas clave en el talud. Incluye:
+Subsistema de Procesamiento (Unidad de Control):
+	•	Plataforma ESP32 programada en C/C++ (Arduino Framework).
+	•	Adquisición de datos: Lecturas periódicas cada 1 s (vibración/inclinación y lluvia) y 1 min (humedad).
+	•	Lógica de fusión y umbrales:
+	•	Humedad: alta ≥0.8, media ≥0.6, baja <0.6.
+	•	Lluvia: incipiente (Sr = 0.2), confirmada (Sr = 0.5).
+	•	Vibración: fuerte (Sv = 1.0) si pico >0.20 g o RMS > rmsBase+6σ; moderada (Sv = 0.6) si RMS ≥ rmsBase+3σ.
+	•	Fórmula de combinación:
+Score = 0.45 \cdot Sv + 0.35 \cdot Sh + 0.20 \cdot Sr
+	•	Niveles de alerta: normal (Score < 0.4), preventivo (Score ≥ 0.4), crítico (Score ≥ 0.7 o vibración fuerte + humedad media/alta).
+	•	Interfaz local: Una pantalla LCD/OLED muestra en tiempo real los valores de humedad, lluvia y vibración, junto con el estado del sistema (Normal/Alerta).
 
-#### **Subsistema de Percepción (Sensado):**
-
-Este subsistema está conformado por los sensores que permiten medir las variables físicas críticas asociadas a la inestabilidad del terreno:
-
-- **Sensor de Aceleración e Inclinación (MPU-6050):**  
-  Módulo IMU de 6 grados de libertad que integra un acelerómetro triaxial y un giroscopio triaxial. Permite medir la inclinación estática del terreno respecto a la gravedad, así como registrar vibraciones o movimientos dinámicos del suelo. Gracias a su sensibilidad y bajo costo, es ampliamente utilizado en sistemas de alerta temprana y prototipos de monitoreo.
-
-- **Sensor de Humedad de Suelo (FC-28):**  
-  Sensor resistivo utilizado para estimar el grado de saturación hídrica del suelo. Funciona midiendo la conductividad eléctrica entre dos electrodos, entregando un valor analógico proporcional al contenido de agua. Valores altos indican suelos con mayor saturación, condición crítica en la pérdida de cohesión del terreno y posible desencadenante de deslizamientos. Aunque sus electrodos tienden a corroerse con el tiempo, en un prototipo ofrece una solución económica y práctica.
-
-- **Sensor de Inclinación (Tilt Switch):**  
-  Dispositivo mecánico sencillo que detecta cambios en el ángulo del terreno. Funciona como un interruptor que se activa al superar un umbral de inclinación definido. Complementa la información del MPU-6050, aportando una señal binaria clara (activo/inactivo) que facilita la detección de cambios bruscos en la pendiente.
-
-#### **Subsistema de Procesamiento (Unidad de Control):**
-Compuesto por el microcontrolador embebido central que recibe las señales de los sensores, las procesa y toma decisiones. Se seleccionó la plataforma **ESP32** (SoC Xtensa dual-core a 240 MHz con conectividad Wi-Fi/Bluetooth integrada) montada en una placa ProtoBoard. Las razones de esta elección incluyen: su alto rendimiento de cómputo vs. Arduino clásicos (necesario para muestreo simultáneo de varios sensores y posible filtrado de ruido), bajo costo, amplia comunidad de soporte, y disponibilidad de interfaces ADC/I²C para los sensores mencionados. Además, en futuros desarrollos permitiría añadir comunicación inalámbrica (tiene Wi-Fi/BT) si se relaja la restricción de no usar redes. En modo actual, el ESP32 opera *stand-alone*. La unidad de control se encarga de:
-
-- **Adquisición de datos:**  
-  El sistema realiza lecturas periódicas de cada sensor con intervalos definidos según la variable a monitorear.  
-  - El **MPU-6050** se comunica vía bus I²C, entregando valores de aceleración en los tres ejes y velocidad angular, lo que permite derivar la inclinación del talud y detectar vibraciones.  
-  - El **sensor de humedad resistivo (FC-28)** entrega una señal analógica, la cual es digitalizada mediante el ADC integrado en el ESP32. Esta lectura se interpreta en porcentaje de saturación hídrica del suelo mediante una calibración previa (suelo seco vs. suelo húmedo).  
-  - El **sensor de inclinación tipo tilt-switch** proporciona una salida digital binaria (activo/inactivo) que se activa al superar un umbral de ángulo determinado.  
-
-  Se definió un intervalo de muestreo de **1 segundo** para aceleración e inclinación (por su dinámica rápida) y de **1 minuto** para la humedad del suelo (variable de evolución lenta). Esto permite detectar tanto cambios bruscos como variaciones progresivas.
-
-- **Filtrado y cálculo:**  
-  Para reducir errores y lecturas falsas se aplican filtros básicos:  
-  - **Filtro paso bajo** sobre los datos del MPU-6050, para suavizar el cálculo del ángulo medio eliminando vibraciones de alta frecuencia.  
-  - **Promedio móvil** para estabilizar la señal del sensor de humedad, compensando ruido eléctrico y variaciones rápidas.  
-  - **Debounce digital** en el tilt-switch para evitar activaciones espurias por pequeños movimientos o vibraciones no relevantes.  
-
-  A partir de estas señales se calculan parámetros derivados, como el ángulo de inclinación en grados respecto a la vertical y el porcentaje estimado de humedad en el suelo.
-
-- **Lógica de fusión y decisión de alerta:**  
-  La detección de deslizamientos se basa en un algoritmo de **reglas con umbrales múltiples**. Se consideran condiciones críticas como:  
-  - Inclinación > **X grados** (definido experimentalmente).  
-  - Vibración > **aceleración umbral** en el MPU-6050.  
-  - Humedad de suelo > **W%** de saturación.  
-  - Activación del tilt-switch (cambio brusco de ángulo).  
-
-  El sistema evalúa de manera continua si al menos **2 de 3 indicadores** (inclinación/vibración, humedad, tilt-switch) exceden sus umbrales en un intervalo de tiempo breve. Si se cumple esta condición, se genera una **alerta de posible deslizamiento**.  
-  Para evitar falsas alarmas se implementa **histeresis temporal**: una vez activada, la alarma se mantiene encendida hasta que los valores retornen a niveles seguros durante un periodo definido, requiriendo además reinicio manual del sistema.
-
-- **Control de actuadores de alerta:**  
-  Ante la detección de una alerta, el ESP32 activa las salidas digitales conectadas a los actuadores de señalización:  
-  - **Sirena/buzzer de alta potencia**, que emite un sonido continuo.  
-  - **Baliza LED roja**, que parpadea de forma intermitente.  
-
-  Estos actuadores se manejan mediante transistores de potencia para asegurar el suministro de corriente, y son alimentados con tensiones de 5–12 V según su especificación. El esquema garantiza una notificación inmediata *in situ*, similar a sistemas de alerta comunitarios existentes.
-
-- **Interfaz de usuario local:**  
-  Se integró un **display LCD 16×2 con interfaz I²C**, que muestra en tiempo real los valores monitoreados: ángulo, aceleración, humedad del suelo y estado del tilt-switch.  
-  - En **modo normal**, permite la supervisión local de las condiciones del talud.  
-  - En **modo alerta**, el LCD alterna entre el mensaje “⚠ ALERTA DESLIZAMIENTO ⚠” y los valores que superaron el umbral, para identificar la causa de la alarma.  
-
-  Como complemento, se instaló un **LED indicador de estado** (verde = normal, rojo intermitente = alerta activa), proporcionando una señal simple y rápida para la comunidad.
-
-
-#### **Subsistema de Actuación (Alerta y Comunicación):**
-Incluye los actuadores de alarma ya descritos (sirena, luz) y opciones de comunicación. Si bien por requerimiento no se usa red de comunicaciones, el diseño deja abierta la posibilidad de, en escenarios futuros, transmitir las alertas de forma remota. Por ejemplo, el ESP32 podría conectarse a una red LoRa para enviar un mensaje a un puesto de control en el municipio, o usar mensajes SMS vía un módulo GSM. De hecho, existen prototipos que integran comunicación LoRa y aplicaciones móviles para redundar la alerta. En nuestro caso, la comunicación se limita a la interfaz local mencionada. Otra acción del subsistema de actuación es el registro de datos: el ESP32 guarda localmente (en memoria SD o flash) un log de las mediciones y eventos de alerta. Esto sirve para análisis posterior de eventos (p.ej. verificar cómo evolucionaron las variables antes de un deslizamiento real o falso positivo). Los datos también podrían descargarse manualmente conectando un laptop al dispositivo vía USB, ya que el microcontrolador soporta comunicación serial para depuración.
-
-**Estándares y buenas prácticas:** El diseño siguió estándares de ingeniería y recomendaciones para IoT. Se implementó una arquitectura modular, separando en el código las funciones de lectura de sensores, cálculo de indicadores, evaluación de alerta y manejo de actuadores, favoreciendo la claridad y mantenimiento. Se usaron diagramas UML de casos de uso y de flujo para planificar la lógica de fusión y las transiciones de estados (Normal -> Alerta -> Post-alarma). El hardware se montó en un prototipo de tablero perforado con conexiones soldadas para mayor fiabilidad que cables sueltos. Se incluyó protección eléctrica básica (fusible rearmable, diodos *flyback* para la sirena) y un botón de reset/silencio de alarma para que las autoridades puedan apagar la sirena una vez atendida la emergencia (esto también reinicia el sistema de monitoreo). Cada componente fue validado individualmente antes de la integración.
-
-En la Figura 2 se presenta el esquema de conexionado del hardware del prototipo (esquemático electrónico), donde se aprecian las conexiones del ESP32 con el módulo MPU-6050 vía I²C, el sensor de lluvia conectado a un pin de interrupción para conteo de pulsos, el sensor de humedad FC-28 conectado a entrada analógica con divisor de tensión (adecuado al nivel de 3.3 V del ESP32), la pantalla I²C, el buzzer controlado por un MOSFET y alimentado a 5 V, y el LED de alarma. Este esquemático sigue estándares de etiquetado IEEE para claridad.
+Subsistema de Actuación (Alerta y Comunicación):
+	•	Buzzer acústico y LED rojo intermitente activados en nivel de alerta preventivo o crítico.
+	•	Registro local: El ESP32 permite visualizar en el monitor serial la evolución de variables y alarmas, facilitando análisis de pruebas.
+	•	Conectividad futura: Aunque el ESP32 incluye WiFi/BT, estas funciones se encuentran deshabilitadas para cumplir el requisito de no usar redes externas ￼.
 
 
 ---
