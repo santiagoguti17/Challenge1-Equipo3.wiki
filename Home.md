@@ -28,55 +28,87 @@ En este contexto, la aplicación de tecnologías de Internet de las Cosas (IoT) 
 
 ### **2.1. Requerimientos y Restricciones de Diseño**
 
-A partir del enunciado del reto ￼, se definieron los siguientes requerimientos funcionales para el sistema IoT de monitoreo de taludes:
-	1.	Medición en tiempo real de al menos tres variables ambientales y del terreno: (1) vibración/inclinación del terreno, (2) intensidad y duración de la lluvia y (3) humedad del suelo. Estas mediciones deben ser continuas y fiables, cubriendo tanto condiciones meteorológicas como geotécnicas.
-	2.	Fusión de señales independientes: La lógica de decisión no se basa en un único sensor, sino en la combinación ponderada de las tres señales. Se busca reducir falsas alarmas y establecer niveles de alerta diferenciados (normal, preventivo y crítico).
-	3.	Alerta temprana in situ: En caso de superar condiciones críticas, el sistema debe emitir una alarma local inmediata. Esta notificación se realiza mediante un buzzer de alta intensidad y un LED rojo intermitente, de modo que la comunidad pueda reaccionar sin necesidad de red de comunicaciones externas.
-	4.	Plataforma embebida de bajo costo: El sistema utiliza un microcontrolador ESP32 como unidad de control. Se descarta explícitamente el uso de computadores de propósito general como Raspberry Pi, cumpliendo con la restricción de bajo consumo y costo. El módulo ESP32, aunque posee conectividad WiFi/Bluetooth, permanece deshabilitado para ajustarse a la restricción de “no uso de redes externas”.
-	5.	Visualización de variables en tiempo real: Además de las alarmas, el sistema cuenta con una pantalla LCD/OLED conectada vía I²C, que muestra continuamente los valores de humedad, lluvia e inclinación/vibración, ofreciendo transparencia en la supervisión local.
+A partir del enunciado del reto , se definieron los siguientes **requerimientos funcionales** para el sistema IoT de monitoreo de taludes:
 
-Adicionalmente, se identificaron restricciones técnicas y de entorno clave:
-	•	Energía y autonomía: El prototipo actual funciona conectado por USB a una fuente de laboratorio, pero se plantea a futuro el uso de baterías recargables con cargador TP4056 y elevador DC-DC MT3608, para operación autónoma en campo.
-	•	Entorno físico: Los sensores estarán expuestos a condiciones adversas (lluvia, lodo, golpes por deslizamiento). Se considera el montaje del sensor de lluvia (MH-RD) en la parte superior de la maqueta, el sensor de humedad HW-080 enterrado en la tierra, y el MPU6050 en la parte alta de la pendiente para detectar vibraciones y movimientos.
-	•	Escalabilidad: Aunque el prototipo es mononodo, la arquitectura podría escalar a múltiples nodos en un talud real, integrando tecnologías LoRa o ZigBee para comunicación distribuida en futuras versiones (actualmente deshabilitadas por restricción).
-	•	Factores económicos: Se eligieron componentes de bajo costo ampliamente disponibles:
-	•	Sensor de lluvia MH-RD: ~3 USD
-	•	Sensor de humedad HW-080: ~2 USD
-	•	Giroscopio/acelerómetro MPU6050: ~5 USD
-	•	ESP32 (devkit): ~7 USD
-	•	Buzzer + LED + pantalla LCD: ~6 USD
-En total, el costo estimado del prototipo no supera los 23 USD (~90.000 COP), lo que lo hace económicamente viable para implementaciones en comunidades rurales.
-	•	Seguridad y salud: El buzzer se calibró para emitir un sonido perceptible pero seguro para la audición. La instalación eléctrica se aisló adecuadamente, evitando riesgos en ambientes húmedos. El diseño cumple con el objetivo de ser seguro para usuarios y operadores.
+1.  **Medición en tiempo real** de al menos tres variables ambientales y del terreno: (1) vibración/inclinación del terreno, (2) intensidad y duración de la lluvia y (3) humedad del suelo. Estas mediciones deben ser continuas y fiables, cubriendo tanto condiciones meteorológicas como geotécnicas.
 
-En síntesis, el sistema cumple con las restricciones planteadas: bajo costo, robustez técnica, autonomía potencial y alerta inmediata in situ. La lógica de fusión asegura confiabilidad al evitar falsas alarmas y priorizar alertas oportunas.
+2.  **Fusión de señales independientes:** La lógica de decisión no se basa en un único sensor, sino en la combinación ponderada de las tres señales. Se busca reducir falsas alarmas y establecer niveles de alerta diferenciados (normal, preventivo y crítico).
 
-⸻
+3.  **Alerta temprana in situ:** En caso de superar condiciones críticas, el sistema debe emitir una alarma local inmediata. Esta notificación se realiza mediante un buzzer de alta intensidad y un LED rojo intermitente, de modo que la comunidad pueda reaccionar sin necesidad de red de comunicaciones externas.
+
+4.  **Plataforma embebida de bajo costo:** El sistema utiliza un microcontrolador ESP32 como unidad de control. Se descarta explícitamente el uso de computadores de propósito general como Raspberry Pi, cumpliendo con la restricción de bajo consumo y costo. El módulo ESP32, aunque posee conectividad WiFi/Bluetooth, permanece deshabilitado para ajustarse a la restricción de "no uso de redes externas".
+
+5.  **Visualización de variables en tiempo real:** Además de las alarmas, el sistema cuenta con una pantalla LCD/OLED conectada vía I²C, que muestra continuamente los valores de humedad, lluvia e inclinación/vibración, ofreciendo transparencia en la supervisión local.
+
+Adicionalmente, se identificaron **restricciones técnicas y de entorno** clave:
+
+-   **Energía y autonomía:** El prototipo actual funciona conectado por USB a una fuente de laboratorio, pero se plantea a futuro el uso de baterías recargables con cargador TP4056 y elevador DC-DC MT3608, para operación autónoma en campo.
+
+-   **Entorno físico:** Los sensores estarán expuestos a condiciones adversas (lluvia, lodo, golpes por deslizamiento). Se considera el montaje del sensor de lluvia (MH-RD) en la parte superior de la maqueta, el sensor de humedad HW-080 enterrado en la tierra, y el MPU6050 en la parte alta de la pendiente para detectar vibraciones y movimientos.
+
+-   **Escalabilidad:** Aunque el prototipo es mononodo, la arquitectura podría escalar a múltiples nodos en un talud real, integrando tecnologías LoRa o ZigBee para comunicación distribuida en futuras versiones (actualmente deshabilitadas por restricción).
+
+-   **Factores económicos:** Se eligieron componentes de bajo costo ampliamente disponibles:
+
+    -   Sensor de lluvia MH-RD: ~3 USD
+
+    -   Sensor de humedad HW-080: ~2 USD
+
+    -   Giroscopio/acelerómetro MPU6050: ~5 USD
+
+    -   ESP32 (devkit): ~7 USD
+
+    -   Buzzer + LED + pantalla LCD: ~6 USD
+
+        En total, el costo estimado del prototipo no supera los **23 USD (~90.000 COP)**, lo que lo hace económicamente viable para implementaciones en comunidades rurales.
+
+-   **Seguridad y salud:** El buzzer se calibró para emitir un sonido perceptible pero seguro para la audición. La instalación eléctrica se aisló adecuadamente, evitando riesgos en ambientes húmedos. El diseño cumple con el objetivo de ser seguro para usuarios y operadores.
+
+En síntesis, el sistema cumple con las restricciones planteadas: bajo costo, robustez técnica, autonomía potencial y alerta inmediata *in situ*. La lógica de fusión asegura confiabilidad al evitar falsas alarmas y priorizar alertas oportunas.
+
+* * * * *
 
 ### **2.2. Arquitectura del Sistema IoT Propuesto**
 
-El sistema sigue una arquitectura IoT de nodo único, con tres subsistemas principales: percepción, procesamiento y actuación.
+El sistema sigue una arquitectura IoT de nodo único, con tres subsistemas principales: **percepción, procesamiento y actuación**.
 
-Subsistema de Percepción (Sensado):
-	•	Sensor de lluvia MH-RD: Detecta presencia de agua en superficie. Genera una señal digital baja cuando hay lluvia confirmada.
-	•	Sensor de humedad HW-080: Mide la saturación hídrica del suelo a partir de la conductividad eléctrica. Se calibró con un rango de referencia (humMin = 3000 aire seco; humMax = 1200 tierra mojada), normalizando valores para definir niveles bajo, medio y alto.
-	•	Sensor de vibración/inclinación MPU6050: IMU de 6 ejes (acelerómetro + giroscopio). Detecta cambios de inclinación de la pendiente y vibraciones en el terreno. Se establecieron umbrales basados en RMS y picos de aceleración.
+#### **Subsistema de Percepción (Sensado):**
 
-Subsistema de Procesamiento (Unidad de Control):
-	•	Plataforma ESP32 programada en C/C++ (Arduino Framework).
-	•	Adquisición de datos: Lecturas periódicas cada 1 s (vibración/inclinación y lluvia) y 1 min (humedad).
-	•	Lógica de fusión y umbrales:
-	•	Humedad: alta ≥0.8, media ≥0.6, baja <0.6.
-	•	Lluvia: incipiente (Sr = 0.2), confirmada (Sr = 0.5).
-	•	Vibración: fuerte (Sv = 1.0) si pico >0.20 g o RMS > rmsBase+6σ; moderada (Sv = 0.6) si RMS ≥ rmsBase+3σ.
-	•	Fórmula de combinación:
-Score = 0.45 \cdot Sv + 0.35 \cdot Sh + 0.20 \cdot Sr
-	•	Niveles de alerta: normal (Score < 0.4), preventivo (Score ≥ 0.4), crítico (Score ≥ 0.7 o vibración fuerte + humedad media/alta).
-	•	Interfaz local: Una pantalla LCD/OLED muestra en tiempo real los valores de humedad, lluvia y vibración, junto con el estado del sistema (Normal/Alerta).
+-   **Sensor de lluvia MH-RD:** Detecta presencia de agua en superficie. Genera una señal digital baja cuando hay lluvia confirmada.
 
-Subsistema de Actuación (Alerta y Comunicación):
-	•	Buzzer acústico y LED rojo intermitente activados en nivel de alerta preventivo o crítico.
-	•	Registro local: El ESP32 permite visualizar en el monitor serial la evolución de variables y alarmas, facilitando análisis de pruebas.
-	•	Conectividad futura: Aunque el ESP32 incluye WiFi/BT, estas funciones se encuentran deshabilitadas para cumplir el requisito de no usar redes externas ￼.
+-   **Sensor de humedad HW-080:** Mide la saturación hídrica del suelo a partir de la conductividad eléctrica. Se calibró con un rango de referencia (humMin = 3000 aire seco; humMax = 1200 tierra mojada), normalizando valores para definir niveles bajo, medio y alto.
+
+-   **Sensor de vibración/inclinación MPU6050:** IMU de 6 ejes (acelerómetro + giroscopio). Detecta cambios de inclinación de la pendiente y vibraciones en el terreno. Se establecieron umbrales basados en RMS y picos de aceleración.
+
+#### **Subsistema de Procesamiento (Unidad de Control):**
+
+-   Plataforma **ESP32** programada en C/C++ (Arduino Framework).
+
+-   **Adquisición de datos:** Lecturas periódicas cada 1 s (vibración/inclinación y lluvia) y 1 min (humedad).
+
+-   **Lógica de fusión y umbrales:**
+
+    -   Humedad: alta ≥0.8, media ≥0.6, baja <0.6.
+
+    -   Lluvia: incipiente (Sr = 0.2), confirmada (Sr = 0.5).
+
+    -   Vibración: fuerte (Sv = 1.0) si pico >0.20 g o RMS > rmsBase+6σ; moderada (Sv = 0.6) si RMS ≥ rmsBase+3σ.
+
+    -   Fórmula de combinación:
+
+        Score = 0.45 \cdot Sv + 0.35 \cdot Sh + 0.20 \cdot Sr
+
+    -   Niveles de alerta: normal (Score < 0.4), preventivo (Score ≥ 0.4), crítico (Score ≥ 0.7 o vibración fuerte + humedad media/alta).
+
+-   **Interfaz local:** Una pantalla LCD/OLED muestra en tiempo real los valores de humedad, lluvia y vibración, junto con el estado del sistema (Normal/Alerta).
+
+#### **Subsistema de Actuación (Alerta y Comunicación):**
+
+-   **Buzzer acústico** y **LED rojo intermitente** activados en nivel de alerta preventivo o crítico.
+
+-   **Registro local:** El ESP32 permite visualizar en el monitor serial la evolución de variables y alarmas, facilitando análisis de pruebas.
+
+-   **Conectividad futura:** Aunque el ESP32 incluye WiFi/BT, estas funciones se encuentran deshabilitadas para cumplir el requisito de no usar redes externas .
 
 
 ---
