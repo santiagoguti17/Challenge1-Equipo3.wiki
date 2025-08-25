@@ -2,7 +2,7 @@
 
 ## Resumen
 
-En este documento se presenta el diseño e implementación de un prototipo funcional de un sistema de Internet de las Cosas (IoT) para la detección temprana de inestabilidad en taludes y la generación de alertas in situ frente a deslizamientos de tierra. El sistema propuesto mide en tiempo real tres variables críticas asociadas al riesgo de deslizamiento: inclinación y vibración del terreno (sensor giroscopio/acelerómetro MPU6050), intensidad de lluvia (sensor MH-RD) y humedad del suelo (sensor resistivo HW080). Mediante una lógica de fusión, el sistema combina estas señales para reducir falsas alarmas y determinar condiciones de riesgo de manera confiable.
+En este documento se presenta el diseño e implementación de un prototipo funcional de un sistema de Internet de las Cosas (IoT) para la detección temprana de inestabilidad en taludes y la generación de alertas in situ frente a deslizamientos de tierra. El sistema propuesto mide en tiempo real tres variables críticas asociadas al riesgo de deslizamiento: inclinación y vibración del terreno (sensor giroscopio/acelerómetro MPU6500), intensidad de lluvia (sensor MH-RD) y humedad del suelo (sensor resistivo HW080). Mediante una lógica de fusión, el sistema combina estas señales para reducir falsas alarmas y determinar condiciones de riesgo de manera confiable.
 
 El prototipo utiliza un microcontrolador ESP32 como unidad de procesamiento, encargado de la adquisición de datos, la evaluación de umbrales y la activación de los actuadores de alerta. La notificación temprana se realiza localmente mediante un buzzer acústico y un LED indicador, garantizando una respuesta inmediata sin necesidad de redes de comunicación externas.
 
@@ -18,7 +18,7 @@ La inestabilidad de taludes se origina comúnmente por la interacción de factor
 
 En este contexto, la aplicación de tecnologías de Internet de las Cosas (IoT) representa una alternativa innovadora para el monitoreo ambiental en tiempo real. Diversos autores han implementado prototipos basados en microcontroladores y sensores que recopilan variables críticas y generan alertas inmediatas. Por ejemplo, Córdova et al. (2024) desarrollaron una red de sensores con ESP32, pluviómetros, acelerómetros y módulos ZigBee para detectar condiciones de riesgo en Tacna (Perú), transmitiendo datos a un nodo central y activando alarmas sonoras remotas cuando los valores superaban umbrales críticos. Estos estudios demuestran el potencial del IoT en sistemas distribuidos de alerta temprana, aunque también revelan limitaciones en zonas rurales debido a la escasa conectividad a Internet.
 
-**Motivación y justificación**: Inspirados por estos avances, el presente trabajo propone el desarrollo de un prototipo académico de SAT para deslizamientos, adaptado a las necesidades de la región de Sabana Centro. La solución se centra en el uso de sensores de bajo costo y fácil disponibilidad: un sensor de lluvia (MH-RD), un giroscopio/acelerómetro MPU6050 para inclinación y vibración, y un sensor resistivo HW-080 para humedad de suelo, todos gestionados por un microcontrolador ESP32. La detección de condiciones críticas activa un buzzer acústico y un LED de alerta, notificando localmente a la comunidad sin depender de infraestructura de comunicaciones externas. Este enfoque cumple con las restricciones del reto —autonomía, bajo costo y notificación in situ—, buscando reducir falsas alarmas mediante la lógica de fusión de señales y garantizar una respuesta rápida y confiable ante emergencias.
+**Motivación y justificación**: Inspirados por estos avances, el presente trabajo propone el desarrollo de un prototipo académico de SAT para deslizamientos, adaptado a las necesidades de la región de Sabana Centro. La solución se centra en el uso de sensores de bajo costo y fácil disponibilidad: un sensor de lluvia (MH-RD), un giroscopio/acelerómetro MPU6500 para inclinación y vibración, y un sensor resistivo HW-080 para humedad de suelo, todos gestionados por un microcontrolador ESP32. La detección de condiciones críticas activa un buzzer acústico y un LED de alerta, notificando localmente a la comunidad sin depender de infraestructura de comunicaciones externas. Este enfoque cumple con las restricciones del reto —autonomía, bajo costo y notificación in situ—, buscando reducir falsas alarmas mediante la lógica de fusión de señales y garantizar una respuesta rápida y confiable ante emergencias.
 
 **Estructura del documento**: La siguiente sección presenta la Solución Propuesta, detallando requerimientos y restricciones de diseño, así como la arquitectura hardware y software implementada. Posteriormente, se describen la Configuración Experimental, los Resultados y el Análisis, incluyendo la autoevaluación del protocolo de pruebas. Finalmente, se exponen las Conclusiones, retos, propuestas de trabajo futuro y las referencias bibliográficas utilizadas.
 
@@ -44,7 +44,7 @@ Adicionalmente, se identificaron **restricciones técnicas y de entorno** clav
 
 -   **Energía y autonomía:** El prototipo actual funciona conectado por USB a una fuente de laboratorio, pero se plantea a futuro el uso de baterías recargables con cargador TP4056 y elevador DC-DC MT3608, para operación autónoma en campo.
 
--   **Entorno físico:** Los sensores estarán expuestos a condiciones adversas (lluvia, lodo, golpes por deslizamiento). Se considera el montaje del sensor de lluvia (MH-RD) en la parte superior de la maqueta, el sensor de humedad HW-080 enterrado en la tierra, y el MPU6050 en la parte alta de la pendiente para detectar vibraciones y movimientos.
+-   **Entorno físico:** Los sensores estarán expuestos a condiciones adversas (lluvia, lodo, golpes por deslizamiento). Se considera el montaje del sensor de lluvia (MH-RD) en la parte superior de la maqueta, el sensor de humedad HW-080 enterrado en la tierra, y el MPU6500 en la parte alta de la pendiente para detectar vibraciones y movimientos.
 
 -   **Escalabilidad:** Aunque el prototipo es mononodo, la arquitectura podría escalar a múltiples nodos en un talud real, integrando tecnologías LoRa o ZigBee para comunicación distribuida en futuras versiones (actualmente deshabilitadas por restricción).
 
@@ -54,7 +54,7 @@ Adicionalmente, se identificaron **restricciones técnicas y de entorno** clav
 
     -   Sensor de humedad HW-080: ~2 USD
 
-    -   Giroscopio/acelerómetro MPU6050: ~5 USD
+    -   Giroscopio/acelerómetro MPU6500: ~5 USD
 
     -   ESP32 (devkit): ~7 USD
 
@@ -78,7 +78,7 @@ El sistema sigue una arquitectura IoT de nodo único, con tres subsistemas princ
 
 -   **Sensor de humedad HW-080:** Mide la saturación hídrica del suelo a partir de la conductividad eléctrica. Se calibró con un rango de referencia (humMin = 3000 aire seco; humMax = 1200 tierra mojada), normalizando valores para definir niveles bajo, medio y alto.
 
--   **Sensor de vibración/inclinación MPU6050:** IMU de 6 ejes (acelerómetro + giroscopio). Detecta cambios de inclinación de la pendiente y vibraciones en el terreno. Se establecieron umbrales basados en RMS y picos de aceleración.
+-   **Sensor de vibración/inclinación MPU6500:** IMU de 6 ejes (acelerómetro + giroscopio). Detecta cambios de inclinación de la pendiente y vibraciones en el terreno. Se establecieron umbrales basados en RMS y picos de aceleración.
 
 #### **Subsistema de Procesamiento (Unidad de Control):**
 
@@ -121,7 +121,7 @@ La implementación del prototipo se llevó a cabo sobre una maqueta física cons
 
 -   El **sensor de humedad HW-080** se enterró a pocos centímetros en la tierra de la maqueta, simulando la saturación hídrica del suelo en caso de lluvia intensa.
 
--   El **sensor inercial MPU6050** se colocó en la parte alta de la pendiente, sin anclaje rígido, de forma que pudiera desplazarse en caso de que la tierra se deslizara, generando lecturas anómalas de inclinación y vibración.
+-   El **sensor inercial MPU6500** se colocó en la parte alta de la pendiente, sin anclaje rígido, de forma que pudiera desplazarse en caso de que la tierra se deslizara, generando lecturas anómalas de inclinación y vibración.
 
 El cableado entre sensores y ESP32 se realizó mediante jumpers para mantener la protoboard separada físicamente de la maqueta, reduciendo el riesgo de cortocircuitos por humedad. El sistema fue alimentado exclusivamente mediante conexión USB a un PC (5 V, corriente estimada ~300 mA), sin incluir aún una etapa de batería autónoma.
 
@@ -133,7 +133,7 @@ La calibración de cada sensor se llevó a cabo de manera empírica, ajustando v
 
 -   **Lluvia MH-RD:** Se utilizó tanto la salida digital como la analógica. En modo digital, se configuró RAIN_ACTIVE_LOW = 1 y un retardo de confirmación RAIN_CONFIRM_MS = 1000 ms para evitar falsos positivos por gotas aisladas. En modo analógico, se interpretaron variaciones de voltaje como indicios de intensidad de lluvia.
 
--   **Vibración/Inclinación MPU6050:** Se definieron umbrales en base a la literatura de monitoreo de deslizamientos【4】【6】. Los parámetros fueron rmsBase = 0.02 g, rmsSigma = 0.01 g y THR_V_PEAK = 0.20 g. Se consideró vibración fuerte cuando el pico superaba 0.20 g o el RMS excedía rmsBase + 6-σ, vibración moderada cuando el RMS ≥ rmsBase + 3-σ, y baja en los demás casos. No se aplicó filtrado digital adicional, lo que deja espacio a mejoras futuras.
+-   **Vibración/Inclinación MPU6500:** Se definieron umbrales en base a la literatura de monitoreo de deslizamientos【4】【6】. Los parámetros fueron rmsBase = 0.02 g, rmsSigma = 0.01 g y THR_V_PEAK = 0.20 g. Se consideró vibración fuerte cuando el pico superaba 0.20 g o el RMS excedía rmsBase + 6-σ, vibración moderada cuando el RMS ≥ rmsBase + 3-σ, y baja en los demás casos. No se aplicó filtrado digital adicional, lo que deja espacio a mejoras futuras.
 
 ### **3.2. Frecuencias de muestreo y ventanas**
 
@@ -226,7 +226,7 @@ En los anexos se incluirán fotografías del montaje físico, donde se evidencia
 
 La validación del prototipo se llevó a cabo en condiciones de laboratorio, empleando una maqueta de tierra contenida en una caja plástica tipo RIMAX. Dado que recrear un deslizamiento real en campo era inviable, se optó por simular las condiciones críticas de forma controlada:
 
-1.  **Simulación de inclinación y vibración:** La maqueta con tierra se inclinó y se agitó manualmente, de modo que el sensor MPU6050 quedara expuesto a movimientos bruscos y pudiera registrar cambios en aceleración e inclinación, simulando el inicio de un deslizamiento.
+1.  **Simulación de inclinación y vibración:** La maqueta con tierra se inclinó y se agitó manualmente, de modo que el sensor MPU6500 quedara expuesto a movimientos bruscos y pudiera registrar cambios en aceleración e inclinación, simulando el inicio de un deslizamiento.
 
 2.  **Simulación de lluvia:** Se utilizó una botella plástica con pequeños orificios en su base, permitiendo verter agua de manera controlada sobre el sensor MH-RD. Esta configuración generó un flujo que imitaba diferentes intensidades de lluvia (desde goteo constante hasta chorro más fuerte).
 
